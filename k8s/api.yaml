@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nodeproject-api
+  namespace: nodeproject-dev
+  labels:
+    app: nodeproject-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nodeproject-api
+  template:
+    metadata:
+      labels:
+        app: nodeproject-api
+    spec:
+      containers:
+        - name: api
+          # Образ нужно собрать локально и/или загрузить в кластер (например, kind load docker-image ...)
+          # Пример: docker build -t nodeproject-api:latest .
+          image: nodeproject-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: nodeproject-env
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nodeproject-api
+  namespace: nodeproject-dev
+spec:
+  type: ClusterIP
+  selector:
+    app: nodeproject-api
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000

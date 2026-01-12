@@ -141,6 +141,87 @@ role: "USER"
 npm run make-admin -- user@example.com
 ```
 
+## Запуск через Docker
+
+### Локальный Docker (без Kubernetes)
+
+Сборка образа API:
+
+```bash
+docker build -t nodeproject-api:latest .
+```
+
+Локальный запуск контейнера (Mongo должен быть запущен отдельно через docker-compose или k8s):
+
+```bash
+docker run --rm -p 3000:3000 \
+  --env-file .env \
+  nodeproject-api:latest
+```
+
+Приложение будет доступно на `http://localhost:3000`, Swagger — `http://localhost:3000/docs`.
+
+Образ собирается по `Dockerfile` в корне проекта, в два этапа:
+
+- Stage `builder` — установка всех зависимостей, `prisma generate`, `npm run build`;
+- Stage `runtime` — только прод-зависимости, запуск `node dist/server.js`.
+
+## Запуск в Kubernetes (локальный кластер: kind/minikube/microk8s)
+
+Манифесты находятся в каталоге `k8s/`:
+
+- `k8s/namespace.yaml` — namespace `nodeproject-dev`;
+- `k8s/secret.yaml` — Secret с `DATABASE_URL`, `PORT`, `JWT_SECRET`;
+- `k8s/mongo.yaml` — Deployment + Service для Mongo (standalone c auth, root/secret);
+- `k8s/api.yaml` — Deployment + Service для API.
+
+### Шаг 1. Сборка Docker-образа API
+
+```bash
+docker build -t nodeproject-api:latest .
+```
+
+Для kind:
+
+```bash
+kind load docker-image nodeproject-api:latest
+```
+
+Для minikube:
+
+```bash
+minikube image load nodeproject-api:latest
+```
+
+### Шаг 2. Применение манифестов
+
+```bash
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/secret.yaml
+kubectl apply -f k8s/mongo.yaml
+kubectl apply -f k8s/api.yaml
+```
+
+Проверка:
+
+```bash
+kubectl get pods -n nodeproject-dev
+kubectl get svc  -n nodeproject-dev
+```
+
+### Шаг 3. Доступ к API/Swagger из кластера
+
+Через `port-forward`:
+
+```bash
+kubectl port-forward svc/nodeproject-api -n nodeproject-dev 3000:3000
+```
+
+После этого:
+
+- API: `http://localhost:3000`
+- Swagger: `http://localhost:3000/docs`
+
 ## Проверка кода
 
 - Проверка типов:
